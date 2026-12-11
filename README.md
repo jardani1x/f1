@@ -2,6 +2,8 @@
 
 An original open-wheel racing game for the mobile browser, built with Three.js. All cars, teams, drivers, sponsors and the circuit (Costa Verde International, 3.74 km) are fictional.
 
+**Play:** https://jardani1x.github.io/f1/ (works best in landscape on a phone or tablet)
+
 - Race 7 AI rivals, or set a time trial against your own ghost lap
 - Custom 120 Hz physics: Pacejka tyre model, friction circle, load transfer, downforce, 8-speed gearbox, TC/ABS, DRS and ERS
 - Chase, far, TV, cockpit and nose cameras
