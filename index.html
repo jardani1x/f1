@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#07080c" />
+  <link rel="icon" href="./icon.svg" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <title>Veloce GP — Costa Verde</title>
+  <link rel="stylesheet" href="./src/ui/styles.css" />
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="tower" class="panel"></div>
+    <div id="timing" class="panel">
+      <div class="row"><span id="lapLabel">LAP 1/3</span><span id="posLabel">P1</span></div>
+      <div id="lapTime">0:00.000</div>
+      <div id="delta"></div>
+      <div id="sectors"><i></i><i></i><i></i></div>
+      <div id="bestLine">BEST —</div>
+    </div>
+    <canvas id="minimap" width="220" height="220"></canvas>
+    <div id="dash">
+      <div id="revs"></div>
+      <div id="dashRow">
+        <div id="gear">N</div>
+        <div id="speed">0<small>KM/H</small></div>
+      </div>
+      <div id="ers"><b></b></div>
+      <div id="flags"><span id="drsInd">DRS</span><span id="tcInd">TC</span><span id="absInd">ABS</span></div>
+    </div>
+    <div id="msg"></div>
+    <div id="lights"><i></i><i></i><i></i><i></i><i></i></div>
+    <div id="debug"></div>
+    <button id="pauseBtn" class="icon">II</button>
+    <button id="camBtn" class="icon">CAM</button>
+  </div>
+
+  <div id="touch" class="hidden">
+    <div id="steerZone"><div id="steerKnob"></div><div id="steerHint">DRAG TO STEER</div></div>
+    <div id="btnLeft" class="tbtn steerbtn">◀</div>
+    <div id="btnRight" class="tbtn steerbtn">▶</div>
+    <div id="btnBrake" class="tbtn">BRAKE</div>
+    <div id="btnThrottle" class="tbtn">THROTTLE</div>
+    <div id="btnDrs" class="tbtn small">DRS</div>
+    <div id="btnErs" class="tbtn small">ERS</div>
+    <div id="btnDown" class="tbtn small paddle">−</div>
+    <div id="btnUp" class="tbtn small paddle">+</div>
+  </div>
+
+  <div id="menu" class="screen">
+    <div class="brand">
+      <div class="logo">VELOCE<span>GP</span></div>
+      <div class="sub">COSTA VERDE INTERNATIONAL · 3.74 KM</div>
+    </div>
+    <div class="menu-body" id="menuBody"></div>
+  </div>
+
+  <div id="loading" class="screen">
+    <div class="logo">VELOCE<span>GP</span></div>
+    <div class="bar"><b id="loadBar"></b></div>
+    <div id="loadText">Loading…</div>
+  </div>
+
+  <div id="rotate" class="screen"><div>Rotate your device to landscape</div></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
