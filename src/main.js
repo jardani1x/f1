@@ -491,7 +491,7 @@ function showSettings(back) {
 function showHelp(back) {
   menu(`<div class="mtitle">HOW TO PLAY</div><div class="mtext">
     <b>Steer</b> — drag left/right anywhere on the left half (tilt or buttons in Settings).<br>
-    <b>Throttle / Brake</b> — big pads bottom-right. Hold brake when stopped to reverse.<br>
+    <b>Throttle / Brake</b> — big pads bottom-right (with tilt steering the brake moves bottom-left). Hold brake when stopped to reverse.<br>
     <b>DRS</b> — opens the rear wing in the DRS zones (race: within 1.0 s of the car ahead at detection).<br>
     <b>ERS</b> — electric boost; recharges under braking.<br>
     <b>CAM</b> — chase, far chase, T-cam, cockpit, nose.<br><br>

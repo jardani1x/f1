@@ -181,3 +181,13 @@ table.res .sw { display: inline-block; width: 4px; height: 12px; margin-right: 6
   #dash { top: calc(104px + var(--st)); width: 176px; }
   #gear { font-size: 26px; } #speed { font-size: 22px; }
 }
+
+/* tilt steering frees the left thumb: brake goes left, like the left-foot brake in the car */
+#touch.tilt #btnBrake {
+  left: calc(16px + var(--sl)); right: auto;
+  width: 22vmin; height: 34vmin; min-width: 96px; min-height: 130px;
+}
+/* manual gear paddles take the spot the brake left, next to the throttle */
+#touch.tilt .paddle { bottom: calc(18px + var(--sb)); height: 56px; }
+#touch.tilt #btnUp { right: calc(22vmin + 34px + var(--sr)); bottom: calc(18px + 56px + 10px + var(--sb)); }
+#touch.tilt #btnDown { right: calc(22vmin + 34px + var(--sr)); }
