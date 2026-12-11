@@ -43,7 +43,37 @@ let teamsForEntries = [], namesForEntries = [];
 let resultsTimer = 0;
 
 // ---------------------------------------------------------------- boot
+// Mobile browsers (iOS Safari ignores user-scalable=no) zoom on pinch, double-tap and long-press.
+// Block those gestures everywhere except scrollable menus, and snap back if a zoom slips through.
+function lockZoom() {
+  const inMenu = e => e.target.closest?.('.menu-body');
+  const opts = { passive: false };
+  document.addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, opts);
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1 || !inMenu(e)) e.preventDefault(); }, opts);
+  let lastEnd = 0;
+  document.addEventListener('touchend', e => {
+    const now = e.timeStamp;
+    // a second tap within 350 ms is a double-tap zoom; menu buttons keep their click
+    if (now - lastEnd < 350 && !e.target.closest?.('button')) e.preventDefault();
+    lastEnd = now;
+  }, opts);
+  for (const g of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(g, e => e.preventDefault(), opts);
+  document.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('selectstart', e => e.preventDefault());
+  document.addEventListener('dblclick', e => e.preventDefault(), opts);
+  // if the page did get zoomed, re-applying the viewport meta makes iOS reset the scale
+  const vv = window.visualViewport, meta = document.querySelector('meta[name=viewport]');
+  if (vv && meta) vv.addEventListener('resize', () => {
+    if (vv.scale > 1.01) {
+      const c = meta.content;
+      meta.content = c + ', minimum-scale=1';
+      requestAnimationFrame(() => { meta.content = c; });
+    }
+  });
+}
+
 async function boot() {
+  lockZoom();
   const tierIdx = settings.quality === 'auto' ? detectTier() : +settings.quality;
   view = new View($('view'), tierIdx);
   rig = new CameraRig(view.camera);
@@ -58,6 +88,12 @@ async function boot() {
   hud = new Hud(assets.trackData);
   input.bindTouch($('touch'));
   input.setMode(settings.steerMode); input.sens = settings.sens;
+  // sensor permission must come from a gesture: re-arm tilt on the first tap after a reload
+  if (settings.steerMode === 'tilt') {
+    // touchend/click count as user activation on iOS (pointerdown does not)
+    const arm = () => { removeEventListener('touchend', arm, true); removeEventListener('click', arm, true); input.enableTilt(); };
+    addEventListener('touchend', arm, true); addEventListener('click', arm, true);
+  }
   bar.style.width = '100%';
   newSession('race', true);
   view.renderer.compile(view.scene, view.camera);   // pre-compile shaders: no hitch at lights out
@@ -502,4 +538,4 @@ boot().catch(err => {
 });
 
 // dev-only inspection hook (stripped from production builds)
-if (import.meta.env.DEV) window.__veloce = { get view() { return view; }, get world() { return world; }, get audio() { return audio; } };
+if (import.meta.env.DEV) window.__veloce = { get view() { return view; }, get world() { return world; }, get audio() { return audio; }, get input() { return input; } };

@@ -7,8 +7,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 export const TIERS = [
-  { name: 'LOW', pr: 0.8, shadow: 0, bloom: false, trees: 250, tex: 256, aniso: 2, physical: false },
-  { name: 'MEDIUM', pr: 1.25, shadow: 1024, bloom: false, trees: 500, tex: 512, aniso: 4, physical: true },
+  { name: 'LOW', pr: 1.25, shadow: 0, bloom: false, trees: 250, tex: 256, aniso: 2, physical: false },
+  { name: 'MEDIUM', pr: 1.6, shadow: 1024, bloom: false, trees: 500, tex: 512, aniso: 4, physical: true },
   { name: 'HIGH', pr: 1.75, shadow: 2048, bloom: false, trees: 900, tex: 512, aniso: 8, physical: true },
   { name: 'ULTRA', pr: 2.0, shadow: 2048, bloom: true, trees: 1500, tex: 1024, aniso: 16, physical: true },
 ];
@@ -19,8 +19,10 @@ export function detectTier() {
   const cores = navigator.hardwareConcurrency || 4;
   const mem = navigator.deviceMemory || 4;
   if (!mobile) return cores >= 8 ? 3 : 2;
+  // iOS reports neither memory nor real core count: modern iPhones/iPads handle MEDIUM well
+  if (/iPhone|iPad|iPod|Macintosh/.test(ua)) return 1;
   if (mem >= 6 && cores >= 8) return 2;
-  if (mem <= 3 || cores <= 4) return 0;
+  if (mem <= 2) return 0;
   return 1;
 }
 
@@ -29,7 +31,7 @@ export class View {
     this.canvas = canvas;
     this.tierIndex = tierIndex;
     this.tier = TIERS[tierIndex];
-    const r = new THREE.WebGLRenderer({ canvas, antialias: tierIndex >= 2, powerPreference: 'high-performance', stencil: false });
+    const r = new THREE.WebGLRenderer({ canvas, antialias: tierIndex >= 1, powerPreference: 'high-performance', stencil: false });
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 0.5;
@@ -112,7 +114,11 @@ export class View {
     } else this.composer = null;
   }
 
-  pixelRatio() { return Math.min(window.devicePixelRatio || 1, this.tier.pr) * this.dynScale; }
+  // dynamic scaling never drops below 1 CSS pixel per pixel: below that the image turns to blocks
+  pixelRatio() {
+    const dpr = window.devicePixelRatio || 1, base = Math.min(dpr, this.tier.pr);
+    return Math.max(Math.min(dpr, 1), base * this.dynScale);
+  }
 
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
@@ -136,7 +142,7 @@ export class View {
     if (this.adaptTimer < 1500) return;
     this.adaptTimer = 0;
     const prev = this.dynScale;
-    if (this.ftAvg > 19.5 && this.dynScale > 0.55) this.dynScale = Math.max(0.55, this.dynScale - 0.08);
+    if (this.ftAvg > 19.5 && this.dynScale > 0.6) this.dynScale = Math.max(0.6, this.dynScale - 0.06);
     else if (this.ftAvg < 14.5 && this.dynScale < 1) this.dynScale = Math.min(1, this.dynScale + 0.05);
     if (prev !== this.dynScale) this.resize();
   }

@@ -64,22 +64,59 @@ export class Input {
     tap('#btnDrs', 'drs'); tap('#btnErs', 'ers'); tap('#btnUp', 'up'); tap('#btnDown', 'down');
   }
 
-  // iOS requires a permission prompt from a user gesture
+  // iOS requires a permission prompt from a user gesture: call this from a tap/click handler.
+  // Steering angle = roll of the phone in the screen plane (like turning a wheel), taken from the
+  // gravity vector, so it works whatever the recline angle and is immune to Euler-angle gimbal flips.
   async enableTilt() {
-    const DOE = window.DeviceOrientationEvent;
-    if (DOE && typeof DOE.requestPermission === 'function') {
-      try { if ((await DOE.requestPermission()) !== 'granted') return false; } catch { return false; }
-    }
+    const ask = async E => {
+      if (E && typeof E.requestPermission === 'function') {
+        try { return (await E.requestPermission()) === 'granted'; } catch { return false; }
+      }
+      return !!E;
+    };
+    const [motion, orient] = await Promise.all([ask(window.DeviceMotionEvent), ask(window.DeviceOrientationEvent)]);
+    if (!motion && !orient) return false;
     if (!this.tiltBound) {
-      addEventListener('deviceorientation', e => {
-        const ang = screen.orientation?.angle ?? window.orientation ?? 90;
-        let v = e.beta ?? 0;
-        if (ang === -90 || ang === 270) v = -v;
-        this.tilt = v; this.tiltOk = true;
-      });
       this.tiltBound = true;
+      const screenAngle = () => {
+        const a = screen.orientation?.angle ?? window.orientation ?? 90;
+        return ((a % 360) + 360) % 360;
+      };
+      // device (x right, y up, portrait) -> screen (X right, Y up) for the current rotation
+      const toScreen = (x, y) => {
+        switch (screenAngle()) {
+          case 90: return [-y, x];
+          case 180: return [-x, -y];
+          case 270: return [y, -x];
+          default: return [x, y];
+        }
+      };
+      // atan(X/Y) is unchanged if a browser reports the vector with the opposite sign
+      const roll = (X, Y) => Math.abs(Y) < 0.5 ? (X > 0 ? 80 : -80) : Math.atan(X / Y) * 180 / Math.PI;
+      addEventListener('devicemotion', e => {
+        const g = e.accelerationIncludingGravity;
+        if (!g || g.x == null) return;
+        const [X, Y] = toScreen(g.x, g.y);
+        if (Math.hypot(X, Y) < 2) return;            // phone lying flat: no usable roll
+        this.tilt = roll(X, Y); this.motionSeen = true; this.sensorReady();
+      });
+      // fallback for browsers without devicemotion: same roll from orientation angles
+      addEventListener('deviceorientation', e => {
+        if (this.motionSeen || e.beta == null || e.gamma == null) return;
+        const b = e.beta * Math.PI / 180, c = e.gamma * Math.PI / 180;
+        // up-vector in device coords from beta/gamma (alpha does not affect it)
+        const x = -Math.cos(b) * Math.sin(c), y = Math.sin(b);
+        const [X, Y] = toScreen(x, y);
+        if (Math.hypot(X, Y) < 0.2) return;
+        this.tilt = roll(X, Y); this.sensorReady();
+      });
     }
     return true;
+  }
+  sensorReady() {
+    if (this.tiltOk) return;
+    this.tiltOk = true;
+    this.setMode(this.mode);
   }
   calibrateTilt() { this.tiltZero = this.tilt; }
 
@@ -87,7 +124,7 @@ export class Input {
     this.mode = mode;
     if (this.touchRoot) {
       this.touchRoot.classList.toggle('buttons', mode === 'buttons');
-      this.touchRoot.classList.toggle('tilt', mode === 'tilt');
+      this.touchRoot.classList.toggle('tilt', mode === 'tilt' && this.tiltOk);
     }
   }
 
@@ -101,10 +138,10 @@ export class Input {
     if (steer) digital = true;
     if (k.has('ArrowUp') || k.has('KeyW')) throttle = 1;
     if (k.has('ArrowDown') || k.has('KeyS') || k.has('Space')) brake = 1;
-    if (this.mode === 'drag' && this.drag) {
+    if ((this.mode === 'drag' || (this.mode === 'tilt' && !this.tiltOk)) && this.drag) {
       steer = -(this.drag.x - this.drag.x0) / this.rangePx(); digital = false;
     } else if (this.mode === 'tilt' && this.tiltOk) {
-      steer = Math.max(-1, Math.min(1, -(this.tilt - this.tiltZero) / (24 / this.sens))); digital = false;
+      steer = Math.max(-1, Math.min(1, (this.tilt - this.tiltZero) / (28 / this.sens))); digital = false;
     } else if (this.mode === 'buttons' && (this.btn.left || this.btn.right)) {
       steer = (this.btn.left ? 1 : 0) - (this.btn.right ? 1 : 0); digital = true;
     }
