@@ -27,16 +27,20 @@ export class World {
     this.tmp = {};
     const diff = opts.difficulty ?? 0.95;
     this.profile = buildSpeedProfile(track, undefined, 0.92);
+    const rng = mulberry(opts.seed ?? (Math.random() * 2 ** 31) | 0);
 
     const total = this.mode === 'race' ? (opts.opponents ?? 7) + 1 : 1;
     const playerSlot = this.mode === 'race' ? Math.min(total - 1, opts.gridSlot ?? Math.floor(total * 0.6)) : 0;
+    // pace is dealt independently of grid slot, so quick cars can start behind slow ones
+    const pace = Array.from({ length: total }, (_, k) => diff + 0.02 - 0.06 * k / Math.max(1, total - 1));
+    for (let i = pace.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [pace[i], pace[j]] = [pace[j], pace[i]]; }
     for (let i = 0; i < total; i++) {
       const isPlayer = i === playerSlot;
       const car = new Car();
       const gs = track.grid[i];
       const p = this.mode === 'trial' ? pointAt(track, track.length - 40, 0, {}) : pointAt(track, gs.s, gs.d, {});
       car.reset(p.px, p.pz, p.heading);
-      const skill = Math.min(0.995, diff - 0.012 * i * 0.5 + 0.01 * Math.sin(i * 7.3));
+      const skill = Math.min(0.995, pace[i]);
       const e = {
         id: i, isPlayer, car,
         ai: isPlayer ? null : new AIDriver(track, this.profile, skill, 1000 + i),
@@ -75,13 +79,15 @@ export class World {
     // AI inputs
     for (const e of this.entries) {
       if (!e.ai) continue;
-      if (e.finished) { e.car.throttle = 0.15; e.car.brake = e.car.u > 30 ? 0.3 : 0; }
-      else e.ai.drive(e.car, { s: e.s, d: e.d, i: e.loc.i }, dt, this.entries.filter(o => o !== e));
+      e.ai.drive(e.car, { s: e.s, d: e.d, i: e.loc.i }, dt, this.entries.filter(o => o !== e), this.raceTime);
+      // after the flag keep steering, but slow to a cool-down pace
+      if (e.finished) { e.car.throttle = Math.min(e.car.throttle, e.car.u > 38 ? 0 : 0.35); if (e.car.u > 45) e.car.brake = Math.max(e.car.brake, 0.3); }
       if (held) { e.car.brake = 1; e.car.throttle = 0.4; }
       // DRS for AI
       e.car.drsOpen = e.drsAvail && this.inDrsZone(e.s) >= 0 && e.car.brake === 0;
     }
 
+    this.updateTow();
     for (const e of this.entries) {
       const c = e.car;
       if (held) { c.vx = c.vz = 0; c.r = 0; c.rpm += ((4000 + c.throttle * 7500) - c.rpm) * Math.min(1, dt * 8); continue; }
@@ -142,6 +148,20 @@ export class World {
       }
     }
     this.updateOrder();
+  }
+
+  updateTow() {
+    const L = this.t.length;
+    for (const e of this.entries) {
+      let tow = 0;
+      for (const o of this.entries) {
+        if (o === e || o.car.speed < 25) continue;
+        let ds = o.s - e.s; if (ds < -L / 2) ds += L; if (ds > L / 2) ds -= L;
+        const lat = Math.abs(o.d - e.d);
+        if (ds > 4 && ds < 40 && lat < 2.5) tow = Math.max(tow, Math.min(1, (40 - ds) / 25) * Math.min(1, (2.5 - lat) / 1.2));
+      }
+      e.car.tow = tow;
+    }
   }
 
   inDrsZone(s) {
@@ -245,4 +265,8 @@ export class World {
       }
     }
   }
+}
+
+function mulberry(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }

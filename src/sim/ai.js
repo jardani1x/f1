@@ -50,39 +50,105 @@ export class AIDriver {
     this.offset = 0;            // lateral offset from racing line (overtakes)
     this.targetOffset = 0;
     this.rng = mulberry(seed);
-    this.wobble = 0;
+    this.aggression = this.rng();   // 0..1: how late this driver brakes
+    this.form = 0;                  // small pace change, redrawn every lap
+    this.lastS = null;
+    this.attack = null;             // { id, side, time }
+    this.cooldown = 0;
+    this.defence = 0;               // side being covered (+1 left, -1 right), 0 = none
+    this.defended = false;          // one defensive move per straight
     this.tmp = {};
     this.stuckTime = 0;
   }
 
-  drive(car, loc, dt, others) {
-    const t = this.t, n = t.count;
-    const spd = Math.max(car.u, 0);
-    // traffic: look for car ahead within 30 m on similar lateral position
-    this.targetOffset *= 0.995;
-    let followCap = Infinity;
+  // next corner within `range` metres: inside side (+1 left, -1 right) and distance to it
+  nextCorner(i, range = 160) {
+    const t = this.t, n = t.count, steps = Math.floor(range / t.ds);
+    for (let k = 0; k < steps; k++) {
+      const j = (i + k) % n;
+      if (this.profile.kappa[j] < 0.007) continue;
+      const a = (j - 4 + n) % n, c = (j + 4) % n;
+      const turn = t.tx[c] * t.tz[a] - t.tz[c] * t.tx[a];   // > 0 turns left
+      return { side: turn > 0 ? 1 : -1, dist: k * t.ds };
+    }
+    return null;
+  }
+
+  // Decide where to sit across the road and how fast traffic allows us to go.
+  racecraft(car, loc, dt, others, raceTime) {
+    const t = this.t, spd = Math.max(car.u, 0);
+    const edge = t.halfWidth - 1.2;
+    // offsets are applied at the pursuit point, so measure them against the line there
+    const line = t.race[(loc.i + Math.round((9 + spd * 0.38) / t.ds)) % t.count] || 0;
+    const corner = this.nextCorner(loc.i);
+    const inCorner = corner !== null && corner.dist < 8;
+    if (inCorner) this.defended = false;
+    this.cooldown = Math.max(0, this.cooldown - dt);
+
+    let followCap = Infinity, ahead = null, behind = null, beside = null;
     for (const o of others) {
       let ds = o.s - loc.s; if (ds < -t.length / 2) ds += t.length; if (ds > t.length / 2) ds -= t.length;
-      if (ds > -6 && ds < 7 && Math.abs(o.d - loc.d) < 3.2) {
-        // alongside: hold our side of the road
-        const push = o.d > loc.d ? -1 : 1;
-        this.targetOffset = Math.max(-5, Math.min(5, this.targetOffset + push * dt * 3));
-      }
-      if (ds > 0 && ds < 10 + spd * 0.45 && Math.abs(o.d - loc.d) < 2.3) {
-        const os = Math.max(0, o.car.u);
-        followCap = Math.min(followCap, os + (ds - 9) * 0.6);
-      }
-      if (ds > 0 && ds < 28) {
-        const myLat = loc.d, theirLat = o.d;
-        if (Math.abs(myLat - theirLat) < 2.6) {
-          const roomL = t.halfWidth - 1.3 - theirLat, roomR = theirLat + t.halfWidth - 1.3;
-          const side = roomL > roomR ? 1 : -1;
-          const desired = theirLat + side * 2.7 - (t.race[loc.i] || 0);
-          this.targetOffset = Math.max(-5, Math.min(5, desired));
-        }
-      }
+      const lat = o.d - loc.d;
+      if (Math.abs(ds) < 7 && Math.abs(lat) < 4 && (!beside || Math.abs(ds) < Math.abs(beside.ds))) beside = { o, ds };
+      if (ds > 0 && ds < 10 + spd * 0.45 && Math.abs(lat) < 2.4) followCap = Math.min(followCap, Math.max(0, o.car.u) + (ds - 7.5) * 0.8);
+      if (ds > 0 && ds < 32 && (!ahead || ds < ahead.ds)) ahead = { o, ds };
+      if (ds < -5 && ds > -18 && (!behind || ds > behind.ds)) behind = { o, ds };
     }
-    this.offset += (this.targetOffset - this.offset) * Math.min(1, dt * 1.2);
+
+    // --- attack ---
+    const want = this.profile.v[loc.i] * this.skill;
+    if (!this.attack && ahead && raceTime > 4 && this.cooldown === 0
+        && (spd > ahead.o.car.u + 0.5 || want > ahead.o.car.u + 3 || ahead.ds < 12)) {
+      let side = corner ? corner.side : (ahead.o.d > 0 ? -1 : 1);
+      if (Math.abs(ahead.o.d + side * 3.1) > edge) side = -side;
+      this.attack = { id: ahead.o.id, side, time: 0 };
+      this.defence = 0;
+    }
+    let desired = null;
+    if (this.attack) {
+      const A = this.attack;
+      A.time += dt;
+      const o = others.find(e => e.id === A.id);
+      let ds = o ? o.s - loc.s : -Infinity;
+      if (ds < -t.length / 2) ds += t.length; if (ds > t.length / 2) ds -= t.length;
+      if (!o || ds < -9 || ds > 45 || A.time > 9) {
+        if (ds > -9) this.cooldown = 2 + this.rng() * 2;     // move failed: settle before retrying
+        this.attack = null;
+      } else {
+        if (Math.abs(o.d + A.side * 3.1) > edge && Math.abs(ds) > 7) A.side = -A.side;
+        desired = o.d + A.side * 3.1;
+      }
+    } else if (this.defence) {
+      if (inCorner) this.defence = 0;
+      else desired = this.defence * Math.min(edge, 2.6);
+    } else if (!this.defended && behind && corner && corner.dist > 40 && corner.dist < 150
+        && behind.o.car.u > spd + 1.5) {
+      this.defence = corner.side;
+      this.defended = true;
+    }
+
+    // --- never steer into a car that is alongside ---
+    if (beside) {
+      const away = loc.d >= beside.o.d ? 1 : -1;
+      const keep = beside.o.d + away * 3.1;
+      if (desired === null) desired = line + this.offset;
+      desired = away > 0 ? Math.max(desired, keep) : Math.min(desired, keep);
+      // overlapped but squeezed and behind: back out instead of rubbing
+      if (beside.ds > 0.5 && Math.abs(beside.o.d - loc.d) < 2.6) followCap = Math.min(followCap, Math.max(0, beside.o.car.u) - 1.5);
+    }
+
+    if (desired === null) this.targetOffset *= 0.99;
+    else this.targetOffset = Math.max(-7, Math.min(7, Math.max(-edge, Math.min(edge, desired)) - line));
+    this.offset += (this.targetOffset - this.offset) * Math.min(1, dt * (beside ? 3.5 : 1.6));
+    return { followCap, corner };
+  }
+
+  drive(car, loc, dt, others, raceTime = 0) {
+    const t = this.t, n = t.count;
+    const spd = Math.max(car.u, 0);
+    if (this.lastS !== null && this.lastS - loc.s > t.length / 2) this.form = (this.rng() - 0.5) * 0.016;
+    this.lastS = loc.s;
+    const { followCap } = this.racecraft(car, loc, dt, others, raceTime);
 
     // pure pursuit on racing line (+offset)
     const Ld = 9 + spd * 0.38;
@@ -106,9 +172,14 @@ export class AIDriver {
     car.steer = Math.max(-1, Math.min(1, delta / car.spec.maxSteer));
 
     // speed control
-    const look = Math.floor((loc.s + spd * 0.25) / t.ds) % n;
-    let vt = this.profile.v[(look + n) % n] * this.skill;
-    if (Math.abs(this.offset) > 1.5) vt *= 0.985;
+    // a shorter look-ahead means braking later
+    const reach = 0.27 - 0.05 * this.aggression - (this.attack ? 0.025 : 0);
+    const look = Math.floor((loc.s + spd * reach) / t.ds) % n;
+    const limit = this.profile.v[(look + n) % n];
+    // skill decides corner speed; flat out on the straights so a tow can be used
+    let vt = limit >= 90 ? limit : limit * Math.min(1, this.skill + this.form);
+    if (Math.abs(this.offset) > 1.5 && this.profile.kappa[loc.i] > 0.004) vt *= 0.975;
+    car.ersOn = !!this.attack && this.profile.kappa[loc.i] < 0.004;
     vt = Math.min(vt, Math.max(followCap, 5));
     const err = vt - spd;
     if (err > 0) { car.throttle = Math.min(1, 0.25 + err * 0.35); car.brake = 0; }

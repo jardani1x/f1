@@ -52,6 +52,7 @@ export class Car {
     this.ersOn = false; this.ersEnergy = 1;
     this.drsOpen = false;
     this.surfaceMu = 1; this.surfaceDrag = 0;
+    this.tow = 0;              // 0..1 slipstream strength, set by the World
   }
 
   reset(x, z, heading) {
@@ -91,8 +92,9 @@ export class Car {
 
     // aero
     const q = 0.5 * S.rho * u * u;
-    const down = q * S.clA * (this.drsOpen ? 0.86 : 1);
-    const drag = q * S.cdA * (this.drsOpen ? 0.78 : 1) * Math.sign(u);
+    // following closely: less drag on the straights, less downforce in corners (dirty air)
+    const down = q * S.clA * (this.drsOpen ? 0.86 : 1) * (1 - 0.1 * this.tow);
+    const drag = q * S.cdA * (this.drsOpen ? 0.78 : 1) * (1 - 0.3 * this.tow) * Math.sign(u);
 
     // vertical loads with longitudinal transfer
     const dFz = m * this.ax * S.cgH / L;
