@@ -84,7 +84,7 @@ async function boot() {
   trackView = prepareTrack(assets.track, view.tier, view.maxAniso);
   view.scene.add(trackView.root);
   view.scene.add(scatterTrees(assets.props, assets.trackData, view.tier.trees));
-  factory = new CarFactory(assets.car, view.tier);
+  factory = new CarFactory(assets.car, view.tier, view.scene.environment);
   hud = new Hud(assets.trackData);
   input.bindTouch($('touch'));
   input.setMode(settings.steerMode); input.sens = settings.sens;

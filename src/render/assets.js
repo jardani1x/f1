@@ -167,8 +167,9 @@ export function setCarLod(car, far) {
 }
 
 export class CarFactory {
-  constructor(gltf, tier) {
+  constructor(gltf, tier, envMap) {
     this.tier = tier;
+    this.envMap = envMap;
     const root = gltf.scene;
     root.updateMatrixWorld(true);
     this.wheels = {};
@@ -246,7 +247,12 @@ export class CarFactory {
         out = m.clone();
         const c = m.name === 'Paint' ? livery.primary : m.name === 'Accent' ? livery.accent : m.name === 'Helmet' ? livery.helmet : (livery.compound || '#e10600');
         out.color.set(c);
-        if (m.name === 'Paint' || m.name === 'Accent') { if ('clearcoat' in out) { out.clearcoat = 1; out.clearcoatRoughness = 0.06; } out.envMapIntensity = 1.25; }
+        if (m.name === 'Paint' || m.name === 'Accent') {
+          if ('clearcoat' in out) { out.clearcoat = 0.5; out.clearcoatRoughness = 0.06; }
+          // three.js ignores envMapIntensity on materials lit by scene.environment, so paint needs its own
+          // envMap. At full strength the sky reflection bleaches the team colours.
+          out.envMap = this.envMap; out.envMapIntensity = 0.18;
+        }
       }
       matCache.set(m, out);
       return out;
