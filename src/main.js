@@ -1,7 +1,7 @@
 // Veloce GP — game bootstrap & loop.
 import * as THREE from 'three';
 import { View, TIERS, detectTier } from './render/scene.js';
-import { loadAll, prepareTrack, scatterTrees, CarFactory, makeBlob, setCarLod } from './render/assets.js';
+import { loadAll, prepareTrack, makeRacingLine, scatterTrees, CarFactory, makeBlob, setCarLod } from './render/assets.js';
 import { CameraRig, CAM_MODES } from './render/cameras.js';
 import { World, STEP } from './sim/world.js';
 import { Input, DriverControl } from './input/input.js';
@@ -81,8 +81,8 @@ async function boot() {
   assets = await loadAll(p => { bar.style.width = (p * 80).toFixed(0) + '%'; });
   $('loadText').textContent = 'Building circuit…';
   await new Promise(r => setTimeout(r, 30));
-  trackView = prepareTrack(assets.track, view.tier, view.maxAniso);
-  view.scene.add(trackView.root);
+  trackView = prepareTrack(assets.track, view.tier, view.maxAniso, view.scene.environment);
+  view.scene.add(trackView.root, makeRacingLine(assets.trackData));
   view.scene.add(scatterTrees(assets.props, assets.trackData, view.tier.trees));
   factory = new CarFactory(assets.car, view.tier, view.scene.environment);
   hud = new Hud(assets.trackData);

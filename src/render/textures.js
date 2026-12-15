@@ -41,13 +41,11 @@ export function makeAsphalt(size = 512, aniso = 8, light = false) {
     const i = y * size + x;
     const grain = r();
     const stone = grain > 0.93 ? 0.35 : 0;
-    const u = x / size;   // across the track: rubbered racing groove darker in the middle
-    const wear = light ? 0 : Math.exp(-Math.pow((u - 0.5) / 0.22, 2)) * 0.35;
-    const v = 0.36 + n1[i] * 0.16 + n2[i] * 0.1 + n3[i] * 0.08 + grain * 0.08 + stone - wear * 0.45;
-    h[i] = n1[i] * 0.6 + grain * 0.5 + stone;
-    const c = Math.max(0, Math.min(255, v * (light ? 150 : 96)));
-    img.data[i * 4] = c; img.data[i * 4 + 1] = c; img.data[i * 4 + 2] = c * 1.03; img.data[i * 4 + 3] = 255;
-    const ro = Math.max(0, Math.min(255, (0.78 + n2[i] * 0.18 - wear * 0.5 - stone * 0.3) * 255));
+    const v = 0.38 + n1[i] * 0.1 + n2[i] * 0.06 + n3[i] * 0.03 + grain * 0.12 + stone;
+    h[i] = n1[i] * 0.15 + grain * 0.5 + stone;
+    const c = Math.max(0, Math.min(255, v * (light ? 150 : 120)));
+    img.data[i * 4] = c; img.data[i * 4 + 1] = c; img.data[i * 4 + 2] = c; img.data[i * 4 + 3] = 255;
+    const ro = Math.max(0, Math.min(255, (0.84 + n2[i] * 0.12 - stone * 0.3) * 255));
     rimg.data[i * 4] = ro; rimg.data[i * 4 + 1] = ro; rimg.data[i * 4 + 2] = ro; rimg.data[i * 4 + 3] = 255;
   }
   ctx.putImageData(img, 0, 0); rctx.putImageData(rimg, 0, 0);

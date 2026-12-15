@@ -19,11 +19,17 @@ export async function loadAll(onProgress) {
   return { trackData, track, car, props };
 }
 
+// three.js ignores envMapIntensity on materials lit by scene.environment, so materials that need a weaker
+// sky reflection get the map assigned directly. At full strength the sky turns the road blue and wet-looking.
+const ROAD_ENV = 0.25;
+
 // ---------------------------------------------------------------- track
-export function prepareTrack(gltf, tier, maxAniso) {
+export function prepareTrack(gltf, tier, maxAniso, envMap) {
   const root = gltf.scene;
   const aniso = Math.min(maxAniso, tier.aniso);
   const asphalt = makeAsphalt(tier.tex, aniso, false);
+  // road UVs span the full 13 m width: tile the texture so the grain is stone-sized, not fist-sized
+  for (const t of Object.values(asphalt)) t.repeat.set(4, 4);
   const runoff = makeAsphalt(Math.min(256, tier.tex), aniso, true);
   const grass = makeGrass(tier.tex, aniso, true);
   const ground = makeGrass(256, aniso, false);
@@ -40,19 +46,20 @@ export function prepareTrack(gltf, tier, maxAniso) {
       switch (m.name) {
         case 'Asphalt':
           Object.assign(m, { map: asphalt.map, normalMap: asphalt.normalMap, roughnessMap: asphalt.roughnessMap, roughness: 1, metalness: 0 });
-          m.color.set(0xffffff); m.normalScale.set(0.55, 0.55); m.envMapIntensity = 0.6; break;
+          m.color.set(0xffffff); m.normalScale.set(0.35, 0.35);
+          m.envMap = envMap; m.envMapIntensity = ROAD_ENV; break;
         case 'Runoff': case 'PitLane':
           Object.assign(m, { map: runoff.map, normalMap: runoff.normalMap, roughness: 0.95 });
-          m.color.set(0xffffff); m.normalScale.set(0.4, 0.4); break;
+          m.color.set(0xffffff); m.normalScale.set(0.3, 0.3);
+          m.envMap = envMap; m.envMapIntensity = ROAD_ENV; break;
         case 'Grass':
-          m.map = grass; m.color.set(0xffffff); m.roughness = 1; m.envMapIntensity = 0.4; break;
+          m.map = grass; m.color.set(0xffffff); m.roughness = 1; break;
         case 'Ground':
-          m.map = ground; m.color.set(0xd8e8c8); m.roughness = 1; m.envMapIntensity = 0.4;
+          m.map = ground; m.color.set(0xd8e8c8); m.roughness = 1;
           ground.repeat.set(1, 1); break;
         case 'Banner': m.map = banner; m.color.set(0xffffff); m.roughness = 0.55; break;
         case 'Crowd': m.map = crowd; m.color.set(0xffffff); m.roughness = 0.9; break;
         case 'Fence': m.transparent = true; m.depthWrite = false; m.opacity = 0.32; break;
-        case 'Hills': case 'Mountains': m.envMapIntensity = 0.5; break;
       }
       if (m.map) m.needsUpdate = true;
     }
@@ -98,6 +105,41 @@ export function prepareTrack(gltf, tier, maxAniso) {
       }
     },
   };
+}
+
+// rubber laid down along the racing line: two tyre tracks, darker where cars corner
+export function makeRacingLine(T) {
+  const profile = [[-1.9, 0], [-1.15, 0.7], [-0.75, 1], [-0.25, 0.65], [0.25, 0.65], [0.75, 1], [1.15, 0.7], [1.9, 0]];
+  const n = T.count, M = profile.length, edge = T.halfWidth - 0.4;
+  const pos = new Float32Array((n + 1) * M * 3), col = new Float32Array((n + 1) * M * 4), idx = [];
+  // corner load, spread over the braking zone before and the exit after each corner
+  const load = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let s = 0, w = 0;
+    for (let k = -15; k <= 30; k++) { s += Math.min(1, Math.abs(T.k[(i + k + n) % n]) * 70); w++; }
+    load[i] = s / w;
+  }
+  for (let r = 0; r <= n; r++) {
+    const i = r % n;
+    // whole number of waves per lap, so the pattern closes at the start line
+    const p = i / n * Math.PI * 2, patchy = 1 + 0.12 * Math.sin(p * 61) + 0.08 * Math.sin(p * 143 + 1);
+    const strength = (0.2 + 0.4 * load[i]) * patchy;
+    for (let j = 0; j < M; j++) {
+      const d = Math.max(-edge, Math.min(edge, T.race[i] + profile[j][0])), v = r * M + j;
+      pos[v * 3] = T.x[i] + T.tz[i] * d; pos[v * 3 + 1] = 0.004; pos[v * 3 + 2] = T.z[i] - T.tx[i] * d;
+      col[v * 4 + 3] = profile[j][1] * strength;
+      if (r < n && j < M - 1) idx.push(v, v + M, v + 1, v + 1, v + M, v + M + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  }));
+  m.matrixAutoUpdate = false;
+  return m;
 }
 
 // trees scattered outside the barriers (instanced)
